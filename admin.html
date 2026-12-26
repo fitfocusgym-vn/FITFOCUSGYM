@@ -22,7 +22,7 @@ ul { list-style: none; padding: 0; }
   <h1>Tổng quan</h1>
   <p>Dữ liệu mẫu, không phải khách thật.</p>
   <div class="grid">
-    <div class="box">Hội viên<b>4</b></div>
+    <div class="box">Hội viên<b id="count">4</b></div>
     <div class="box">Buổi tập hôm nay<b>3</b></div>
     <div class="box">Doanh thu tháng<b>45 triệu</b></div>
     <div class="box">Công nợ<b>6 triệu</b></div>
@@ -36,5 +36,18 @@ ul { list-style: none; padding: 0; }
   </ul>
   <p><a href="index.html">Đăng xuất</a></p>
 </main>
+<script>
+function count() {
+  var n = 4;
+  try {
+    var all = JSON.parse(localStorage.getItem('ffg_members_v2'));
+    var old = JSON.parse(localStorage.getItem('ffg_members')) || [];
+    n = all ? all.length : 4 + old.length;
+  } catch (e) {}
+  document.getElementById('count').textContent = n;
+}
+count();
+window.addEventListener('pageshow', count);
+</script>
 </body>
 </html>

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Huấn luyện viên | FITFOCUSGYM</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0b0b; color: #fff; font-family: -apple-system, Arial, sans-serif; }
+main { max-width: 720px; margin: auto; padding: 20px; }
+h1, h2, a, b { color: #d8c28f; }
+input, select, button { display: block; width: 100%; min-height: 50px; padding: 12px; margin-top: 10px; font-size: 16px; border-radius: 10px; background: #181818; color: #fff; border: 1px solid #444; }
+button { background: #d8c28f; color: #000; border: 0; font-weight: bold; }
+button.del { background: #181818; color: #fff; border: 1px solid #666; }
+.card { background: #181818; border: 1px solid #333; border-radius: 12px; padding: 16px; margin-top: 12px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="admin.html">← Tổng quan</a></p>
+  <h1>Huấn luyện viên</h1>
+  <p>Chỉ nhập dữ liệu giả. Dữ liệu chỉ lưu trên máy này.</p>
+
+  <h2>Thêm huấn luyện viên</h2>
+  <form id="add">
+    <input id="name" placeholder="Tên huấn luyện viên" required>
+    <select id="skill"><option>PT 1:1 và 1:2</option><option>Gym Kid</option><option>Tất cả các gói</option></select>
+    <button>Thêm</button>
+  </form>
+  <p id="msg"></p>
+
+  <h2>Danh sách</h2>
+  <div id="list"></div>
+</main>
+<script>
+function el(id) { return document.getElementById(id); }
+function read(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+}
+function today() {
+  var d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function safe(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+var coaches = read('ffg_coaches') || [
+  { name: 'HLV mẫu 1', skill: 'Tất cả các gói' },
+  { name: 'HLV mẫu 2', skill: 'PT 1:1 và 1:2' }
+];
+function save() {
+  try { localStorage.setItem('ffg_coaches', JSON.stringify(coaches)); return true; }
+  catch (e) { return false; }
+}
+function upcoming(name) {
+  return (read('ffg_schedule') || []).filter(function (s) {
+    return s.coach === name && s.date >= today();
+  }).length;
+}
+function show() {
+  el('list').innerHTML = coaches.map(function (c, i) {
+    return '<div class="card"><b>' + safe(c.name) + '</b><br>Phụ trách: ' + safe(c.skill) +
+      '<br>Buổi sắp tới: <b>' + upcoming(c.name) + '</b>' +
+      '<button class="del" data-i="' + i + '">Xóa</button></div>';
+  }).join('') || '<p>Chưa có huấn luyện viên.</p>';
+}
+el('add').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var name = el('name').value.trim();
+  var exists = coaches.some(function (c) { return c.name.toLowerCase() === name.toLowerCase(); });
+  if (!name || exists) {
+    el('msg').textContent = 'Hãy nhập tên chưa có trong danh sách.';
+    return;
+  }
+  coaches.push({ name: name, skill: el('skill').value });
+  el('msg').textContent = save() ? 'Đã thêm huấn luyện viên.' : 'Máy không cho lưu.';
+  el('add').reset();
+  show();
+});
+el('list').addEventListener('click', function (e) {
+  if (!e.target.dataset.i) return;
+  var i = Number(e.target.dataset.i);
+  if (upcoming(coaches[i].name) > 0) {
+    el('msg').textContent = 'Chưa xóa được: hãy xóa các buổi sắp tới của ' + coaches[i].name + ' trước.';
+    el('msg').scrollIntoView({ block: 'center' });
+    return;
+  }
+  if (e.target.textContent === 'Xóa') { e.target.textContent = 'Nhấn lần nữa để xóa'; return; }
+  coaches.splice(i, 1);
+  save();
+  show();
+});
+save();
+show();
+</script>
+</body>
+</html>

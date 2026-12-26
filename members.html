@@ -37,32 +37,40 @@ button.del { background: #181818; color: #fff; border: 1px solid #666; }
 </main>
 <script>
 var samples = [
-  { name: 'Khách mẫu A', plan: 'PT 1:1', total: 24, used: 10 },
-  { name: 'Khách mẫu B', plan: 'PT 1:2', total: 36, used: 30 },
-  { name: 'Khách mẫu C', plan: 'PT 1:2', total: 36, used: 30 },
-  { name: 'Bé mẫu D', plan: 'Gym Kid', total: 12, used: 3 }
+  { name: 'Khách mẫu A', plan: 'PT 1:1', total: 24, used: 10, sample: true },
+  { name: 'Khách mẫu B', plan: 'PT 1:2', total: 36, used: 30, sample: true },
+  { name: 'Khách mẫu C', plan: 'PT 1:2', total: 36, used: 30, sample: true },
+  { name: 'Bé mẫu D', plan: 'Gym Kid', total: 12, used: 3, sample: true }
 ];
-var added = [];
-try { added = JSON.parse(localStorage.getItem('ffg_members')) || []; } catch (e) {}
+var members = null;
+try {
+  members = JSON.parse(localStorage.getItem('ffg_members_v2'));
+  if (!members) members = samples.concat(JSON.parse(localStorage.getItem('ffg_members')) || []);
+} catch (e) {}
+if (!members) members = samples;
 
 function el(id) { return document.getElementById(id); }
 function save() {
-  try { localStorage.setItem('ffg_members', JSON.stringify(added)); return true; }
+  try { localStorage.setItem('ffg_members_v2', JSON.stringify(members)); return true; }
   catch (e) { return false; }
 }
 function safe(text) {
   return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
+function button(act, i, label, cls) {
+  return '<button class="' + cls + '" data-act="' + act + '" data-i="' + i + '">' + label + '</button>';
+}
 function show() {
   var key = el('search').value.toLowerCase();
   var html = '';
-  samples.concat(added).forEach(function (m, i) {
+  members.forEach(function (m, i) {
     if (!m.name.toLowerCase().includes(key)) return;
-    var j = i - samples.length;
     html += '<div class="card"><b>' + safe(m.name) + '</b><br>Gói: ' + safe(m.plan) +
       '<br>Đã tập: ' + m.used + '/' + m.total +
       ' buổi<br>Còn lại: <b>' + (m.total - m.used) + ' buổi</b>' +
-      (j >= 0 ? '<button class="del" data-i="' + j + '">Xóa</button>' : '') + '</div>';
+      (m.used < m.total ? button('in', i, 'Điểm danh', '') : '<br>Đã hết buổi.') +
+      (m.used > 0 ? button('undo', i, 'Hoàn tác 1 buổi', 'del') : '') +
+      (m.sample ? '' : button('delete', i, 'Xóa', 'del')) + '</div>';
   });
   el('list').innerHTML = html || '<p>Không tìm thấy hội viên.</p>';
 }
@@ -75,14 +83,18 @@ el('add').addEventListener('submit', function (e) {
     el('msg').textContent = 'Kiểm tra lại: cần có tên, và số buổi đã tập không lớn hơn tổng số buổi.';
     return;
   }
-  added.push({ name: name, plan: el('plan').value, total: total, used: used });
+  members.push({ name: name, plan: el('plan').value, total: total, used: used });
   el('msg').textContent = save() ? 'Đã thêm hội viên.' : 'Đã thêm, nhưng máy không cho lưu.';
   el('add').reset();
   show();
 });
 el('list').addEventListener('click', function (e) {
-  if (e.target.className !== 'del') return;
-  added.splice(Number(e.target.dataset.i), 1);
+  var act = e.target.dataset.act;
+  if (!act) return;
+  var i = Number(e.target.dataset.i);
+  if (act === 'in' && members[i].used < members[i].total) members[i].used++;
+  if (act === 'undo' && members[i].used > 0) members[i].used--;
+  if (act === 'delete') members.splice(i, 1);
   save();
   show();
 });

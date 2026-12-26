@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hợp đồng | FITFOCUSGYM</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0b0b; color: #fff; font-family: -apple-system, Arial, sans-serif; }
+main { max-width: 720px; margin: auto; padding: 20px; }
+h1, h2, a, b { color: #d8c28f; }
+label { display: block; margin-top: 12px; }
+input, select, button { display: block; width: 100%; min-width: 0; min-height: 50px; padding: 12px; margin-top: 6px; font-size: 16px; border-radius: 10px; background: #181818; color: #fff; border: 1px solid #444; color-scheme: dark; }
+input[type="date"] { -webkit-appearance: none; appearance: none; text-align: left; }
+button { margin-top: 16px; background: #d8c28f; color: #000; border: 0; font-weight: bold; }
+button.del { background: #181818; color: #fff; border: 1px solid #666; }
+.card { background: #181818; border: 1px solid #333; border-radius: 12px; padding: 16px; margin-top: 12px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="admin.html">← Tổng quan</a></p>
+  <h1>Hợp đồng</h1>
+  <p>Chỉ nhập dữ liệu giả. Dữ liệu chỉ lưu trên máy này.</p>
+
+  <h2>Tạo hợp đồng</h2>
+  <form id="add">
+    <label for="name">Hội viên</label><select id="name"></select>
+    <label for="plan">Gói tập</label>
+    <select id="plan"><option>PT 1:1</option><option>PT 1:2</option><option>Gym Kid</option></select>
+    <label for="total">Số buổi</label><input id="total" type="number" inputmode="numeric" min="1" max="500" required>
+    <label for="price">Giá trị (đồng)</label><input id="price" inputmode="numeric" required>
+    <label for="start">Ngày bắt đầu</label><input id="start" type="date" required>
+    <label for="end">Ngày hết hạn</label><input id="end" type="date" required>
+    <button>Tạo hợp đồng</button>
+  </form>
+  <p id="msg"></p>
+
+  <h2>Danh sách</h2>
+  <div id="list"></div>
+</main>
+<script>
+function el(id) { return document.getElementById(id); }
+function read(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+}
+function iso(days) {
+  var d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function vn(date) { return date.split('-').reverse().join('/'); }
+function safe(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+var list = read('ffg_contracts') || [
+  { code: 1, name: 'Khách mẫu A', plan: 'PT 1:1', total: 24, price: 12000000, start: iso(-30), end: iso(60) },
+  { code: 2, name: 'Khách mẫu B', plan: 'PT 1:2', total: 36, price: 9000000, start: iso(-80), end: iso(10) },
+  { code: 3, name: 'Bé mẫu D', plan: 'Gym Kid', total: 12, price: 3000000, start: iso(-100), end: iso(-5) }
+];
+function save() {
+  try { localStorage.setItem('ffg_contracts', JSON.stringify(list)); return true; }
+  catch (e) { return false; }
+}
+function status(c) {
+  if (c.end < iso(0)) return 'Đã hết hạn';
+  if (c.end <= iso(14)) return 'Sắp hết hạn';
+  if (c.start > iso(0)) return 'Chưa bắt đầu';
+  return 'Còn hạn';
+}
+function show() {
+  el('list').innerHTML = list.map(function (c, i) {
+    return '<div class="card"><b>HĐ-' + String(c.code).padStart(3, '0') + ' · ' + safe(c.name) + '</b><br>' +
+      safe(c.plan) + ', ' + c.total + ' buổi<br>Giá trị: ' + c.price.toLocaleString('vi-VN') + ' đ<br>' +
+      'Từ ' + vn(c.start) + ' đến ' + vn(c.end) + '<br>Trạng thái: <b>' + status(c) + '</b>' +
+      '<button class="del" data-i="' + i + '">Xóa</button></div>';
+  }).join('') || '<p>Chưa có hợp đồng.</p>';
+}
+var members = read('ffg_members_v2') || [
+  { name: 'Khách mẫu A' }, { name: 'Khách mẫu B' }, { name: 'Khách mẫu C' }, { name: 'Bé mẫu D' }
+].concat(read('ffg_members') || []);
+el('name').innerHTML = members.map(function (m) { return '<option>' + safe(m.name) + '</option>'; }).join('');
+el('start').value = iso(0);
+el('add').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var total = Number(el('total').value);
+  var price = Number(el('price').value.replace(/[.,\s]/g, ''));
+  var start = el('start').value, end = el('end').value;
+  if (!el('name').value || !Number.isInteger(total) || total < 1 || !Number.isInteger(price) || price <= 0 || !start || !end || end < start) {
+    el('msg').textContent = 'Kiểm tra lại: số buổi, giá trị và ngày hết hạn phải sau ngày bắt đầu.';
+    return;
+  }
+  var code = list.reduce(function (max, c) { return Math.max(max, c.code); }, 0) + 1;
+  list.push({ code: code, name: el('name').value, plan: el('plan').value, total: total, price: price, start: start, end: end });
+  el('msg').textContent = save() ? 'Đã tạo hợp đồng.' : 'Máy không cho lưu.';
+  el('add').reset();
+  el('start').value = iso(0);
+  show();
+});
+el('list').addEventListener('click', function (e) {
+  if (!e.target.dataset.i) return;
+  if (e.target.textContent === 'Xóa') { e.target.textContent = 'Nhấn lần nữa để xóa'; return; }
+  list.splice(Number(e.target.dataset.i), 1);
+  save();
+  show();
+});
+save();
+show();
+</script>
+</body>
+</html>

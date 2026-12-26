@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hội viên | FITFOCUSGYM</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0b0b; color: #fff; font-family: -apple-system, Arial, sans-serif; }
+main { max-width: 720px; margin: auto; padding: 20px; }
+h1, a, b { color: #d8c28f; }
+input { width: 100%; padding: 14px; font-size: 16px; border-radius: 10px; background: #181818; color: #fff; border: 1px solid #444; }
+.card { background: #181818; border: 1px solid #333; border-radius: 12px; padding: 16px; margin-top: 12px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="admin.html">← Tổng quan</a></p>
+  <h1>Hội viên</h1>
+  <p>Dữ liệu mẫu, không phải khách thật.</p>
+  <input id="search" placeholder="Tìm theo tên...">
+  <div id="list"></div>
+</main>
+<script>
+var members = [
+  { name: 'Khách mẫu A', plan: 'PT 1:1', total: 24, used: 10 },
+  { name: 'Khách mẫu B', plan: 'PT 1:2', total: 36, used: 30 },
+  { name: 'Khách mẫu C', plan: 'PT 1:2', total: 36, used: 30 },
+  { name: 'Bé mẫu D', plan: 'Gym Kid', total: 12, used: 3 }
+];
+function show() {
+  var key = document.getElementById('search').value.toLowerCase();
+  var found = members.filter(function (m) {
+    return m.name.toLowerCase().includes(key);
+  });
+  document.getElementById('list').innerHTML = found.map(function (m) {
+    return '<div class="card"><b>' + m.name + '</b><br>Gói: ' + m.plan +
+      '<br>Đã tập: ' + m.used + '/' + m.total +
+      ' buổi<br>Còn lại: <b>' + (m.total - m.used) + ' buổi</b></div>';
+  }).join('') || '<p>Không tìm thấy hội viên.</p>';
+}
+document.getElementById('search').addEventListener('input', show);
+show();
+</script>
+</body>
+</html>

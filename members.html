@@ -8,8 +8,10 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: #0b0b0b; color: #fff; font-family: -apple-system, Arial, sans-serif; }
 main { max-width: 720px; margin: auto; padding: 20px; }
-h1, a, b { color: #d8c28f; }
-input { width: 100%; padding: 14px; font-size: 16px; border-radius: 10px; background: #181818; color: #fff; border: 1px solid #444; }
+h1, h2, a, b { color: #d8c28f; }
+input, select, button { width: 100%; padding: 14px; margin-top: 10px; font-size: 16px; border-radius: 10px; background: #181818; color: #fff; border: 1px solid #444; }
+button { background: #d8c28f; color: #000; border: 0; font-weight: bold; }
+button.del { background: #181818; color: #fff; border: 1px solid #666; }
 .card { background: #181818; border: 1px solid #333; border-radius: 12px; padding: 16px; margin-top: 12px; line-height: 1.7; }
 </style>
 </head>
@@ -17,29 +19,74 @@ input { width: 100%; padding: 14px; font-size: 16px; border-radius: 10px; backgr
 <main>
   <p><a href="admin.html">← Tổng quan</a></p>
   <h1>Hội viên</h1>
-  <p>Dữ liệu mẫu, không phải khách thật.</p>
+  <p>Chỉ nhập dữ liệu giả. Dữ liệu thêm mới chỉ lưu trên máy này.</p>
+
+  <h2>Thêm hội viên</h2>
+  <form id="add">
+    <input id="name" placeholder="Tên hội viên" required>
+    <select id="plan"><option>PT 1:1</option><option>PT 1:2</option><option>Gym Kid</option></select>
+    <input id="total" type="number" inputmode="numeric" min="1" max="500" placeholder="Tổng số buổi" required>
+    <input id="used" type="number" inputmode="numeric" min="0" placeholder="Số buổi đã tập (bỏ trống = 0)">
+    <button>Thêm hội viên</button>
+  </form>
+  <p id="msg"></p>
+
+  <h2>Danh sách</h2>
   <input id="search" placeholder="Tìm theo tên...">
   <div id="list"></div>
 </main>
 <script>
-var members = [
+var samples = [
   { name: 'Khách mẫu A', plan: 'PT 1:1', total: 24, used: 10 },
   { name: 'Khách mẫu B', plan: 'PT 1:2', total: 36, used: 30 },
   { name: 'Khách mẫu C', plan: 'PT 1:2', total: 36, used: 30 },
   { name: 'Bé mẫu D', plan: 'Gym Kid', total: 12, used: 3 }
 ];
-function show() {
-  var key = document.getElementById('search').value.toLowerCase();
-  var found = members.filter(function (m) {
-    return m.name.toLowerCase().includes(key);
-  });
-  document.getElementById('list').innerHTML = found.map(function (m) {
-    return '<div class="card"><b>' + m.name + '</b><br>Gói: ' + m.plan +
-      '<br>Đã tập: ' + m.used + '/' + m.total +
-      ' buổi<br>Còn lại: <b>' + (m.total - m.used) + ' buổi</b></div>';
-  }).join('') || '<p>Không tìm thấy hội viên.</p>';
+var added = [];
+try { added = JSON.parse(localStorage.getItem('ffg_members')) || []; } catch (e) {}
+
+function el(id) { return document.getElementById(id); }
+function save() {
+  try { localStorage.setItem('ffg_members', JSON.stringify(added)); return true; }
+  catch (e) { return false; }
 }
-document.getElementById('search').addEventListener('input', show);
+function safe(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function show() {
+  var key = el('search').value.toLowerCase();
+  var html = '';
+  samples.concat(added).forEach(function (m, i) {
+    if (!m.name.toLowerCase().includes(key)) return;
+    var j = i - samples.length;
+    html += '<div class="card"><b>' + safe(m.name) + '</b><br>Gói: ' + safe(m.plan) +
+      '<br>Đã tập: ' + m.used + '/' + m.total +
+      ' buổi<br>Còn lại: <b>' + (m.total - m.used) + ' buổi</b>' +
+      (j >= 0 ? '<button class="del" data-i="' + j + '">Xóa</button>' : '') + '</div>';
+  });
+  el('list').innerHTML = html || '<p>Không tìm thấy hội viên.</p>';
+}
+el('add').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var name = el('name').value.trim();
+  var total = Number(el('total').value);
+  var used = Number(el('used').value || 0);
+  if (!name || !Number.isInteger(total) || !Number.isInteger(used) || used > total) {
+    el('msg').textContent = 'Kiểm tra lại: cần có tên, và số buổi đã tập không lớn hơn tổng số buổi.';
+    return;
+  }
+  added.push({ name: name, plan: el('plan').value, total: total, used: used });
+  el('msg').textContent = save() ? 'Đã thêm hội viên.' : 'Đã thêm, nhưng máy không cho lưu.';
+  el('add').reset();
+  show();
+});
+el('list').addEventListener('click', function (e) {
+  if (e.target.className !== 'del') return;
+  added.splice(Number(e.target.dataset.i), 1);
+  save();
+  show();
+});
+el('search').addEventListener('input', show);
 show();
 </script>
 </body>

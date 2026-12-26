@@ -11,7 +11,7 @@ main { max-width: 720px; margin: auto; padding: 20px; }
 h1, h2, a { color: #d8c28f; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .box { background: #181818; border: 1px solid #333; border-radius: 12px; padding: 16px; }
-.box b { display: block; font-size: 24px; color: #d8c28f; margin-top: 8px; }
+.box b { display: block; font-size: 19px; color: #d8c28f; margin-top: 8px; }
 .btn { display: block; margin-top: 16px; padding: 14px; text-align: center; background: #d8c28f; color: #000; border-radius: 10px; font-weight: bold; text-decoration: none; }
 li { padding: 12px 0; border-bottom: 1px solid #333; }
 ul { list-style: none; padding: 0; }
@@ -24,10 +24,11 @@ ul { list-style: none; padding: 0; }
   <div class="grid">
     <div class="box">Hội viên<b id="count">4</b></div>
     <div class="box">Buổi tập hôm nay<b>3</b></div>
-    <div class="box">Doanh thu tháng<b>45 triệu</b></div>
-    <div class="box">Công nợ<b>6 triệu</b></div>
+    <div class="box">Thu trong tháng<b id="revenue">24.000.000 đ</b></div>
+    <div class="box">Công nợ<b id="debt">6.000.000 đ</b></div>
   </div>
   <a class="btn" href="members.html">Danh sách hội viên</a>
+  <a class="btn" href="payments.html">Thu tiền và công nợ</a>
   <h2>Lịch tập hôm nay</h2>
   <ul>
     <li>07:00, Khách mẫu A, PT 1:1</li>
@@ -46,8 +47,27 @@ function count() {
   } catch (e) {}
   document.getElementById('count').textContent = n;
 }
-count();
-window.addEventListener('pageshow', count);
+function totals() {
+  var bills = null;
+  try { bills = JSON.parse(localStorage.getItem('ffg_bills')); } catch (e) {}
+  if (!bills) return;
+  var d = new Date();
+  var month = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  var revenue = 0, debt = 0;
+  bills.forEach(function (b) {
+    var paid = 0;
+    b.pays.forEach(function (p) {
+      paid += p.amount;
+      if (p.date.slice(0, 7) === month) revenue += p.amount;
+    });
+    debt += b.price - paid;
+  });
+  document.getElementById('revenue').textContent = revenue.toLocaleString('vi-VN') + ' đ';
+  document.getElementById('debt').textContent = debt.toLocaleString('vi-VN') + ' đ';
+}
+function refresh() { count(); totals(); }
+refresh();
+window.addEventListener('pageshow', refresh);
 </script>
 </body>
 </html>

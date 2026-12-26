@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thu tiền | FITFOCUSGYM</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0b0b; color: #fff; font-family: -apple-system, Arial, sans-serif; }
+main { max-width: 720px; margin: auto; padding: 20px; }
+h1, h2, a, b { color: #d8c28f; }
+input, select, button { width: 100%; padding: 14px; margin-top: 10px; font-size: 16px; border-radius: 10px; background: #181818; color: #fff; border: 1px solid #444; }
+button { background: #d8c28f; color: #000; border: 0; font-weight: bold; }
+button.del { background: #181818; color: #fff; border: 1px solid #666; }
+.card { background: #181818; border: 1px solid #333; border-radius: 12px; padding: 16px; margin-top: 12px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="admin.html">← Tổng quan</a></p>
+  <h1>Thu tiền</h1>
+  <p>Chỉ nhập dữ liệu giả. Dữ liệu chỉ lưu trên máy này.</p>
+  <div class="card">Thu trong tháng: <b id="revenue"></b><br>Công nợ: <b id="debt"></b></div>
+
+  <h2>Thêm khoản thu</h2>
+  <form id="add">
+    <select id="name"></select>
+    <input id="price" inputmode="numeric" placeholder="Giá gói (đồng), ví dụ 12000000" required>
+    <input id="paid" inputmode="numeric" placeholder="Khách trả lần này (đồng)" required>
+    <button>Lưu khoản thu</button>
+  </form>
+  <p id="msg"></p>
+
+  <h2>Danh sách</h2>
+  <div id="list"></div>
+</main>
+<script>
+function el(id) { return document.getElementById(id); }
+function read(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+}
+function today() {
+  var d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function money(n) { return n.toLocaleString('vi-VN') + ' đ'; }
+function number(text) { return Number(String(text).replace(/[.,\s]/g, '')); }
+function safe(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function sample(name, price, paid) {
+  return { name: name, price: price, pays: [{ amount: paid, date: today() }] };
+}
+var bills = read('ffg_bills') || [
+  sample('Khách mẫu A', 12000000, 9000000),
+  sample('Khách mẫu B', 9000000, 9000000),
+  sample('Khách mẫu C', 9000000, 6000000)
+];
+function save() {
+  try { localStorage.setItem('ffg_bills', JSON.stringify(bills)); return true; }
+  catch (e) { return false; }
+}
+function paidOf(b) {
+  return b.pays.reduce(function (s, p) { return s + p.amount; }, 0);
+}
+function show() {
+  var month = today().slice(0, 7), revenue = 0, debt = 0;
+  el('list').innerHTML = bills.map(function (b, i) {
+    var paid = paidOf(b), owe = b.price - paid;
+    b.pays.forEach(function (p) { if (p.date.slice(0, 7) === month) revenue += p.amount; });
+    debt += owe;
+    return '<div class="card"><b>' + safe(b.name) + '</b><br>Giá gói: ' + money(b.price) +
+      '<br>Đã trả: ' + money(paid) + '<br>Còn nợ: <b>' + money(owe) + '</b>' +
+      (owe > 0 ? '<input id="more' + i + '" inputmode="numeric" placeholder="Số tiền thu thêm">' +
+        '<button data-act="more" data-i="' + i + '">Thu thêm</button>' : '') +
+      '<button class="del" data-act="delete" data-i="' + i + '">Xóa</button></div>';
+  }).join('') || '<p>Chưa có khoản thu.</p>';
+  el('revenue').textContent = money(revenue);
+  el('debt').textContent = money(debt);
+}
+var members = read('ffg_members_v2') || [
+  { name: 'Khách mẫu A' }, { name: 'Khách mẫu B' }, { name: 'Khách mẫu C' }, { name: 'Bé mẫu D' }
+].concat(read('ffg_members') || []);
+el('name').innerHTML = members.map(function (m) { return '<option>' + safe(m.name) + '</option>'; }).join('');
+el('add').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var price = number(el('price').value), paid = number(el('paid').value);
+  if (!el('name').value || !Number.isInteger(price) || !Number.isInteger(paid) || price <= 0 || paid < 0 || paid > price) {
+    el('msg').textContent = 'Kiểm tra lại: số tiền trả không được lớn hơn giá gói.';
+    return;
+  }
+  bills.push({ name: el('name').value, price: price, pays: [{ amount: paid, date: today() }] });
+  el('msg').textContent = save() ? 'Đã lưu khoản thu.' : 'Máy không cho lưu.';
+  el('add').reset();
+  show();
+});
+el('list').addEventListener('click', function (e) {
+  var act = e.target.dataset.act;
+  if (!act) return;
+  var i = Number(e.target.dataset.i);
+  if (act === 'delete') {
+    if (e.target.textContent === 'Xóa') { e.target.textContent = 'Nhấn lần nữa để xóa'; return; }
+    bills.splice(i, 1);
+  } else {
+    var more = number(el('more' + i).value);
+    if (!Number.isInteger(more) || more <= 0 || more > bills[i].price - paidOf(bills[i])) {
+      el('more' + i).value = '';
+      el('more' + i).placeholder = 'Nhập số từ 1 đến số còn nợ';
+      return;
+    }
+    bills[i].pays.push({ amount: more, date: today() });
+  }
+  save();
+  show();
+});
+save();
+show();
+</script>
+</body>
+</html>

@@ -11,8 +11,8 @@ main { width: 100%; max-width: 360px; }
 h1 { color: #d8c28f; letter-spacing: 3px; text-align: center; font-size: 28px; margin-bottom: 4px; }
 .sub { text-align: center; margin-top: 0; margin-bottom: 32px; }
 label { display: block; margin: 16px 0 6px; }
-input, select, button { width: 100%; padding: 14px; font-size: 16px; border-radius: 10px; }
-input, select { background: #181818; color: #fff; border: 1px solid #444; }
+input, button { width: 100%; padding: 14px; font-size: 16px; border-radius: 10px; }
+input { background: #181818; color: #fff; border: 1px solid #444; }
 button { margin-top: 24px; background: #d8c28f; color: #000; border: 0; font-weight: bold; }
 #msg { text-align: center; color: #d8c28f; }
 </style>
@@ -22,28 +22,53 @@ button { margin-top: 24px; background: #d8c28f; color: #000; border: 0; font-wei
   <h1>FITFOCUSGYM</h1>
   <p class="sub">FIT FOCUS PRIVATE GYM</p>
   <form id="login">
-    <label for="role">Bạn là</label>
-    <select id="role">
-      <option>Chủ phòng tập</option>
-      <option>Huấn luyện viên</option>
-      <option>Khách hàng</option>
-    </select>
-    <label for="user">Tên đăng nhập</label>
-    <input id="user" required autocapitalize="none">
+    <label for="email">Email</label>
+    <input id="email" type="email" required autocapitalize="none" autocomplete="username">
     <label for="pass">Mật khẩu</label>
-    <input id="pass" type="password" required>
-    <button>Đăng nhập</button>
+    <input id="pass" type="password" required autocomplete="current-password">
+    <button id="btn">Đăng nhập</button>
   </form>
   <p id="msg"></p>
 </main>
 <script>
-document.getElementById('login').addEventListener('submit', function (e) {
+var URL_DU_AN = 'https://ueqmdncdbrdhycarcytu.supabase.co';
+var KHOA = 'sb_publishable_ysFvalMfbL8bD-KyOgz10A_roCSv3vQ';
+
+function el(id) { return document.getElementById(id); }
+
+el('login').addEventListener('submit', async function (e) {
   e.preventDefault();
-  var role = document.getElementById('role').value;
-  if (role === 'Chủ phòng tập') {
-    window.location.href = 'admin.html';
-  } else {
-    document.getElementById('msg').textContent = 'Trang dành cho ' + role + ' đang được xây dựng';
+  el('btn').disabled = true;
+  el('msg').textContent = 'Đang đăng nhập...';
+  try {
+    var res = await fetch(URL_DU_AN + '/auth/v1/token?grant_type=password', {
+      method: 'POST',
+      headers: { apikey: KHOA, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: el('email').value.trim(), password: el('pass').value })
+    });
+    var data = await res.json();
+    if (!res.ok) {
+      el('msg').textContent = res.status === 400 ? 'Sai email hoặc mật khẩu.' : 'Lỗi đăng nhập (mã ' + res.status + ').';
+      return;
+    }
+    var res2 = await fetch(URL_DU_AN + '/rest/v1/profiles?select=role&id=eq.' + data.user.id, {
+      headers: { apikey: KHOA, Authorization: 'Bearer ' + data.access_token }
+    });
+    if (!res2.ok) {
+      el('msg').textContent = 'Đăng nhập được nhưng không đọc được quyền (mã ' + res2.status + ').';
+      return;
+    }
+    var rows = await res2.json();
+    if (rows[0] && rows[0].role === 'owner') {
+      sessionStorage.setItem('ffg_token', data.access_token);
+      window.location.href = 'admin.html';
+    } else {
+      el('msg').textContent = 'Trang dành cho tài khoản này đang được xây dựng.';
+    }
+  } catch (err) {
+    el('msg').textContent = 'Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.';
+  } finally {
+    el('btn').disabled = false;
   }
 });
 </script>

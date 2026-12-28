@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<script src="auth.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hội viên | FITFOCUSGYM</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0b0b; color: #fff; font-family: -apple-system, Arial, sans-serif; }
+main { max-width: 720px; margin: auto; padding: 20px; }
+h1, h2, a, b { color: #d8c28f; }
+input, select, button { width: 100%; padding: 14px; margin-top: 10px; font-size: 16px; border-radius: 10px; background: #181818; color: #fff; border: 1px solid #444; }
+button { background: #d8c28f; color: #000; border: 0; font-weight: bold; }
+button.del { background: #181818; color: #fff; border: 1px solid #666; }
+.card { background: #181818; border: 1px solid #333; border-radius: 12px; padding: 16px; margin-top: 12px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="admin.html">← Tổng quan</a></p>
+  <h1>Hội viên</h1>
+  <p>Dữ liệu lưu trên máy chủ. Vẫn chỉ nhập dữ liệu giả.</p>
+  <h2>Thêm hội viên</h2>
+  <form id="add">
+    <input id="name" placeholder="Tên hội viên" required>
+    <select id="plan"><option>PT 1:1</option><option>PT 1:2</option><option>Gym Kid</option></select>
+    <input id="total" type="number" inputmode="numeric" min="1" max="500" placeholder="Tổng số buổi" required>
+    <input id="used" type="number" inputmode="numeric" min="0" placeholder="Số buổi đã tập (bỏ trống = 0)">
+    <button>Thêm hội viên</button>
+  </form>
+  <p id="msg"></p>
+  <h2>Danh sách</h2>
+  <input id="search" placeholder="Tìm theo tên...">
+  <div id="list">Đang tải...</div>
+</main>
+<script>
+var API = 'https://ueqmdncdbrdhycarcytu.supabase.co/rest/v1/members';
+var KHOA = 'sb_publishable_ysFvalMfbL8bD-KyOgz10A_roCSv3vQ';
+var members = [], busy = false;
+function el(id) { return document.getElementById(id); }
+function safe(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+async function call(method, query, body) {
+  var res = await fetch(API + query, {
+    method: method,
+    headers: { apikey: KHOA, Authorization: 'Bearer ' + sessionStorage.getItem('ffg_token'),
+      'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (res.status === 401) { location.replace('index.html'); throw new Error('401'); }
+  if (!res.ok) throw new Error(res.status);
+  var rows = await res.json();
+  if (method !== 'GET' && !rows.length) throw new Error('khong co dong');
+  return rows;
+}
+
+function button(act, id, label, cls) {
+  return '<button class="' + cls + '" data-act="' + act + '" data-id="' + id + '">' + label + '</button>';
+}
+function show() {
+  var key = el('search').value.toLowerCase();
+  el('list').innerHTML = members.filter(function (m) {
+    return m.name.toLowerCase().includes(key);
+  }).map(function (m) {
+    return '<div class="card"><b>' + safe(m.name) + '</b><br>Gói: ' + safe(m.plan) +
+      '<br>Đã tập: ' + m.used + '/' + m.total + ' buổi<br>Còn lại: <b>' + (m.total - m.used) + ' buổi</b>' +
+      (m.used < m.total ? button('in', m.id, 'Điểm danh', '') : '<br>Đã hết buổi.') +
+      (m.used > 0 ? button('undo', m.id, 'Hoàn tác 1 buổi', 'del') : '') +
+      button('delete', m.id, 'Xóa', 'del') + '</div>';
+  }).join('') || '<p>Chưa có hội viên.</p>';
+}
+async function load() {
+  members = await call('GET', '?select=*&order=id');
+  try { localStorage.setItem('ffg_members_v2', JSON.stringify(members)); } catch (e) {}
+  show();
+}
+async function run(work, done) {
+  if (busy) return;
+  busy = true;
+  el('msg').textContent = 'Đang xử lý...';
+  try { await work(); await load(); el('msg').textContent = done; }
+  catch (e) { el('msg').textContent = 'Chưa lưu được (' + e.message + '). Hãy tải lại trang và kiểm tra.'; }
+  busy = false;
+}
+el('add').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var name = el('name').value.trim();
+  var total = Number(el('total').value), used = Number(el('used').value || 0);
+  if (!name || !Number.isInteger(total) || !Number.isInteger(used) || total < 1 || used < 0 || used > total) {
+    el('msg').textContent = 'Kiểm tra lại: cần có tên, số buổi đã tập không lớn hơn tổng.';
+    return;
+  }
+  run(async function () {
+    await call('POST', '', { name: name, plan: el('plan').value, total: total, used: used });
+    el('add').reset();
+  }, 'Đã thêm hội viên.');
+});
+el('list').addEventListener('click', function (e) {
+  var act = e.target.dataset.act;
+  if (!act) return;
+  var m = members.find(function (x) { return String(x.id) === e.target.dataset.id; });
+  if (act === 'delete') {
+    if (e.target.textContent === 'Xóa') { e.target.textContent = 'Nhấn lần nữa để xóa'; return; }
+    run(function () { return call('DELETE', '?id=eq.' + m.id); }, 'Đã xóa.');
+  } else {
+    var used = m.used + (act === 'in' ? 1 : -1);
+    run(function () { return call('PATCH', '?id=eq.' + m.id, { used: used }); }, 'Đã lưu.');
+  }
+});
+el('search').addEventListener('input', show);
+load().then(function () { el('msg').textContent = ''; }).catch(function (e) {
+  el('list').textContent = 'Không tải được danh sách (' + e.message + ').';
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+name: Sua thu tien
+on:
+  push:
+    paths: ['.github/workflows/sua31.yml']
+permissions:
+  contents: write
+  pages: write
+jobs:
+  sua:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > /tmp/patch.py <<'PY'
+          s = open('payments.html', encoding='utf-8').read()
+          def doi(cu, moi):
+              global s
+              assert s.count(cu) == 1, cu
+              s = s.replace(cu, moi)
+          if 'data-act="undo"' not in s:
+              doi('payments(amount,paid_on)', 'payments(id,amount,paid_on)')
+              doi("""      '<button class="del" data-act="delete\"""",
+                  """      (b.payments.length ? '<button class="del" data-act="undo" data-id="' + b.id + '">Hủy lần thu cuối</button>' : '') +
+                '<button class="del" data-act="delete\"""")
+              doi("""  var more = number(""", """  if (act === 'undo') {
+              var last = b.payments.reduce(function (a, p) { return p.id > a.id ? p : a; });
+              if (e.target.textContent === 'Hủy lần thu cuối') { e.target.textContent = 'Nhấn lần nữa để hủy ' + money(last.amount); return; }
+              run(function () { return call('DELETE', 'payments?id=eq.' + last.id); }, 'Đã hủy ' + money(last.amount) + '.');
+              return;
+            }
+            var more = number(""")
+              open('payments.html', 'w', encoding='utf-8').write(s)
+          PY
+          python3 /tmp/patch.py
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add payments.html
+          git diff --cached --quiet || git commit -m 'Them nut huy lan thu'
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

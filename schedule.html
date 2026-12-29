@@ -22,7 +22,7 @@ button.del { background: #181818; color: #fff; border: 1px solid #666; }
 <main>
   <p><a href="admin.html">← Tổng quan</a></p>
   <h1>Lịch tập</h1>
-  <p>Chỉ nhập dữ liệu giả. Dữ liệu chỉ lưu trên máy này.</p>
+  <p>Chỉ nhập dữ liệu giả. Lịch lưu trên máy chủ.</p>
 
   <h2>Thêm buổi tập</h2>
   <form id="add">
@@ -39,76 +39,66 @@ button.del { background: #181818; color: #fff; border: 1px solid #666; }
   <div id="list"></div>
 </main>
 <script>
+var API = 'https://ueqmdncdbrdhycarcytu.supabase.co/rest/v1/';
+var KHOA = 'sb_publishable_ysFvalMfbL8bD-KyOgz10A_roCSv3vQ';
+var items = [];
 function el(id) { return document.getElementById(id); }
-function read(key) {
-  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
-}
-function today() {
-  var d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
-function safe(text) {
-  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-var items = read('ffg_schedule') || [
-  { date: today(), time: '07:00', name: 'Khách mẫu A', coach: 'HLV mẫu 1' },
-  { date: today(), time: '09:00', name: 'Khách mẫu B', coach: 'HLV mẫu 2' },
-  { date: today(), time: '17:00', name: 'Bé mẫu D', coach: 'HLV mẫu 1' }
-];
-function save() {
-  try { localStorage.setItem('ffg_schedule', JSON.stringify(items)); return true; }
-  catch (e) { return false; }
-}
-function show() {
-  items.sort(function (a, b) { return (a.date + a.time).localeCompare(b.date + b.time); });
-  var last = '', html = '';
-  items.forEach(function (s, i) {
-    if (s.date < today()) return;
-    if (s.date !== last) {
-      last = s.date;
-      html += '<h3>' + (s.date === today() ? 'Hôm nay' : s.date.split('-').reverse().join('/')) + '</h3>';
-    }
-    html += '<div class="card"><b>' + s.time + '</b> · ' + safe(s.name) + '<br>' + safe(s.coach) +
-      '<button class="del" data-i="' + i + '">Xóa</button></div>';
+function safe(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function options(rows) { return rows.map(function (x) { return '<option>' + safe(x.name) + '</option>'; }).join(''); }
+function today() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }); }
+async function call(method, path, body) {
+  var res = await fetch(API + path, {
+    method: method,
+    headers: { apikey: KHOA, Authorization: 'Bearer ' + sessionStorage.getItem('ffg_token'),
+      'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: body ? JSON.stringify(body) : undefined
   });
-  el('list').innerHTML = html || '<p>Chưa có lịch.</p>';
+  if (res.status === 401) location.replace('index.html');
+  if (res.status === 409) throw new Error('trung');
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
 }
-var members = read('ffg_members_v2') || [
-  { name: 'Khách mẫu A' }, { name: 'Khách mẫu B' }, { name: 'Khách mẫu C' }, { name: 'Bé mẫu D' }
-].concat(read('ffg_members') || []);
-el('name').innerHTML = members.map(function (m) { return '<option>' + safe(m.name) + '</option>'; }).join('');
-var coaches = read('ffg_coaches');
-if (coaches) {
-  el('coach').innerHTML = coaches.map(function (c) { return '<option>' + safe(c.name) + '</option>'; }).join('');
+async function load() {
+  items = await call('GET', 'sessions?select=*&day=gte.' + today() + '&order=day,start_time');
+  var last = '';
+  el('list').innerHTML = items.map(function (s) {
+    var head = s.day === last ? '' : '<h3>' + (s.day === today() ? 'Hôm nay' : s.day.split('-').reverse().join('/')) + '</h3>';
+    last = s.day;
+    return head + '<div class="card"><b>' + s.start_time.slice(0, 5) + '</b> · ' + safe(s.member_name) + '<br>' + safe(s.coach) +
+      '<button class="del" data-id="' + s.id + '">Xóa</button></div>';
+  }).join('') || '<p>Chưa có lịch.</p>';
+  localStorage.setItem('ffg_schedule', JSON.stringify(items.map(function (s) {
+    return { date: s.day, time: s.start_time.slice(0, 5), name: s.member_name, coach: s.coach };
+  })));
+}
+async function run(work, done) {
+  el('msg').textContent = 'Đang xử lý...';
+  try { await work(); await load(); el('msg').textContent = done; }
+  catch (e) {
+    el('msg').textContent = e.message === 'trung' ? 'Trùng lịch: HLV hoặc hội viên đã có buổi vào giờ này.' : 'Chưa lưu được (' + e.message + ').';
+  }
 }
 el('date').value = today();
 el('add').addEventListener('submit', function (e) {
   e.preventDefault();
-  var s = { date: el('date').value, time: el('time').value, name: el('name').value, coach: el('coach').value };
-  if (!s.date || !s.time || !s.name || !s.coach || s.date < today()) {
+  var s = { day: el('date').value, start_time: el('time').value, member_name: el('name').value, coach: el('coach').value };
+  if (!s.day || !s.start_time || !s.member_name || !s.coach || s.day < today()) {
     el('msg').textContent = 'Hãy chọn đủ ngày, giờ, hội viên. Ngày không được trước hôm nay.';
     return;
   }
-  var clash = items.some(function (x) {
-    return x.date === s.date && x.time === s.time && (x.coach === s.coach || x.name === s.name);
-  });
-  if (clash) {
-    el('msg').textContent = 'Trùng lịch: huấn luyện viên hoặc hội viên đã có buổi vào giờ này.';
-    return;
-  }
-  items.push(s);
-  el('msg').textContent = save() ? 'Đã thêm lịch.' : 'Máy không cho lưu.';
-  show();
+  run(function () { return call('POST', 'sessions', s); }, 'Đã thêm lịch.');
 });
 el('list').addEventListener('click', function (e) {
-  if (!e.target.dataset.i) return;
+  if (!e.target.dataset.id) return;
   if (e.target.textContent === 'Xóa') { e.target.textContent = 'Nhấn lần nữa để xóa'; return; }
-  items.splice(Number(e.target.dataset.i), 1);
-  save();
-  show();
+  run(function () { return call('DELETE', 'sessions?id=eq.' + e.target.dataset.id); }, 'Đã xóa.');
 });
-save();
-show();
+var coaches = JSON.parse(localStorage.getItem('ffg_coaches') || 'null') || [{ name: 'HLV mẫu 1' }, { name: 'HLV mẫu 2' }];
+el('coach').innerHTML = options(coaches);
+call('GET', 'members?select=name&order=id').then(function (rows) {
+  el('name').innerHTML = options(rows);
+  return load();
+}).catch(function (e) { el('msg').textContent = 'Không tải được (' + e.message + ').'; });
 </script>
 </body>
 </html>

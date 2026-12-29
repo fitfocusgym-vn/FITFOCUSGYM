@@ -1,0 +1,90 @@
+name: Sua lich tap
+on:
+  push:
+    paths: ['.github/workflows/sua33.yml']
+permissions:
+  contents: write
+  pages: write
+jobs:
+  sua:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > /tmp/patch.py <<'PY'
+          s = open('schedule.html', encoding='utf-8').read()
+          s = s.replace('Dữ liệu chỉ lưu trên máy này.', 'Lịch lưu trên máy chủ.')
+          JS = r'''
+          var API = 'https://ueqmdncdbrdhycarcytu.supabase.co/rest/v1/';
+          var KHOA = 'sb_publishable_ysFvalMfbL8bD-KyOgz10A_roCSv3vQ';
+          var items = [];
+          function el(id) { return document.getElementById(id); }
+          function safe(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+          function options(rows) { return rows.map(function (x) { return '<option>' + safe(x.name) + '</option>'; }).join(''); }
+          function today() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }); }
+          async function call(method, path, body) {
+            var res = await fetch(API + path, {
+              method: method,
+              headers: { apikey: KHOA, Authorization: 'Bearer ' + sessionStorage.getItem('ffg_token'),
+                'Content-Type': 'application/json', Prefer: 'return=representation' },
+              body: body ? JSON.stringify(body) : undefined
+            });
+            if (res.status === 401) location.replace('index.html');
+            if (res.status === 409) throw new Error('trung');
+            if (!res.ok) throw new Error(res.status);
+            return res.json();
+          }
+          async function load() {
+            items = await call('GET', 'sessions?select=*&day=gte.' + today() + '&order=day,start_time');
+            var last = '';
+            el('list').innerHTML = items.map(function (s) {
+              var head = s.day === last ? '' : '<h3>' + (s.day === today() ? 'Hôm nay' : s.day.split('-').reverse().join('/')) + '</h3>';
+              last = s.day;
+              return head + '<div class="card"><b>' + s.start_time.slice(0, 5) + '</b> · ' + safe(s.member_name) + '<br>' + safe(s.coach) +
+                '<button class="del" data-id="' + s.id + '">Xóa</button></div>';
+            }).join('') || '<p>Chưa có lịch.</p>';
+            localStorage.setItem('ffg_schedule', JSON.stringify(items.map(function (s) {
+              return { date: s.day, time: s.start_time.slice(0, 5), name: s.member_name, coach: s.coach };
+            })));
+          }
+          async function run(work, done) {
+            el('msg').textContent = 'Đang xử lý...';
+            try { await work(); await load(); el('msg').textContent = done; }
+            catch (e) {
+              el('msg').textContent = e.message === 'trung' ? 'Trùng lịch: HLV hoặc hội viên đã có buổi vào giờ này.' : 'Chưa lưu được (' + e.message + ').';
+            }
+          }
+          el('date').value = today();
+          el('add').addEventListener('submit', function (e) {
+            e.preventDefault();
+            var s = { day: el('date').value, start_time: el('time').value, member_name: el('name').value, coach: el('coach').value };
+            if (!s.day || !s.start_time || !s.member_name || !s.coach || s.day < today()) {
+              el('msg').textContent = 'Hãy chọn đủ ngày, giờ, hội viên. Ngày không được trước hôm nay.';
+              return;
+            }
+            run(function () { return call('POST', 'sessions', s); }, 'Đã thêm lịch.');
+          });
+          el('list').addEventListener('click', function (e) {
+            if (!e.target.dataset.id) return;
+            if (e.target.textContent === 'Xóa') { e.target.textContent = 'Nhấn lần nữa để xóa'; return; }
+            run(function () { return call('DELETE', 'sessions?id=eq.' + e.target.dataset.id); }, 'Đã xóa.');
+          });
+          var coaches = JSON.parse(localStorage.getItem('ffg_coaches') || 'null') || [{ name: 'HLV mẫu 1' }, { name: 'HLV mẫu 2' }];
+          el('coach').innerHTML = options(coaches);
+          call('GET', 'members?select=name&order=id').then(function (rows) {
+            el('name').innerHTML = options(rows);
+            return load();
+          }).catch(function (e) { el('msg').textContent = 'Không tải được (' + e.message + ').'; });
+          '''
+          s = s[:s.index('<script>\n')] + '<script>' + JS + '</script>\n</body>\n</html>\n'
+          open('schedule.html', 'w', encoding='utf-8').write(s)
+          PY
+          python3 /tmp/patch.py
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add schedule.html
+          git diff --cached --quiet || git commit -m 'Lich tap len may chu'
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

@@ -68,13 +68,14 @@ function show() {
       '<br>Đã trả: ' + money(paid) + '<br>Còn nợ: <b>' + money(owe) + '</b>' +
       (owe > 0 ? '<input id="more' + b.id + '" inputmode="numeric" placeholder="Số tiền thu thêm">' +
         '<button data-act="more" data-id="' + b.id + '">Thu thêm</button>' : '') +
+      (b.payments.length ? '<button class="del" data-act="undo" data-id="' + b.id + '">Hủy lần thu cuối</button>' : '') +
       '<button class="del" data-act="delete" data-id="' + b.id + '">Xóa</button></div>';
   }).join('') || '<p>Chưa có khoản thu.</p>';
   el('revenue').textContent = money(revenue);
   el('debt').textContent = money(debt);
 }
 async function load() {
-  bills = await call('GET', 'bills?select=id,member_name,price,payments(amount,paid_on)&order=id');
+  bills = await call('GET', 'bills?select=id,member_name,price,payments(id,amount,paid_on)&order=id');
   try {
     localStorage.setItem('ffg_bills', JSON.stringify(bills.map(function (b) {
       return { name: b.member_name, price: b.price, pays: b.payments.map(function (p) {
@@ -111,6 +112,12 @@ el('list').addEventListener('click', function (e) {
   if (act === 'delete') {
     if (e.target.textContent === 'Xóa') { e.target.textContent = 'Nhấn lần nữa để xóa'; return; }
     run(function () { return call('DELETE', 'bills?id=eq.' + b.id); }, 'Đã xóa.');
+    return;
+  }
+  if (act === 'undo') {
+    var last = b.payments.reduce(function (a, p) { return p.id > a.id ? p : a; });
+    if (e.target.textContent === 'Hủy lần thu cuối') { e.target.textContent = 'Nhấn lần nữa để hủy ' + money(last.amount); return; }
+    run(function () { return call('DELETE', 'payments?id=eq.' + last.id); }, 'Đã hủy ' + money(last.amount) + '.');
     return;
   }
   var more = number(el('more' + b.id).value);

@@ -22,7 +22,7 @@ button.del { background: #181818; color: #fff; border: 1px solid #666; }
 <main>
   <p><a href="admin.html">← Tổng quan</a></p>
   <h1>Hợp đồng</h1>
-  <p>Chỉ nhập dữ liệu giả. Dữ liệu chỉ lưu trên máy này.</p>
+  <p>Chỉ nhập dữ liệu giả. Hợp đồng lưu trên máy chủ.</p>
 
   <h2>Tạo hợp đồng</h2>
   <form id="add">
@@ -41,72 +41,68 @@ button.del { background: #181818; color: #fff; border: 1px solid #666; }
   <div id="list"></div>
 </main>
 <script>
+var API = 'https://ueqmdncdbrdhycarcytu.supabase.co/rest/v1/';
+var KHOA = 'sb_publishable_ysFvalMfbL8bD-KyOgz10A_roCSv3vQ';
 function el(id) { return document.getElementById(id); }
-function read(key) {
-  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
-}
-function iso(days) {
-  var d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
-function vn(date) { return date.split('-').reverse().join('/'); }
-function safe(text) {
-  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-var list = read('ffg_contracts') || [
-  { code: 1, name: 'Khách mẫu A', plan: 'PT 1:1', total: 24, price: 12000000, start: iso(-30), end: iso(60) },
-  { code: 2, name: 'Khách mẫu B', plan: 'PT 1:2', total: 36, price: 9000000, start: iso(-80), end: iso(10) },
-  { code: 3, name: 'Bé mẫu D', plan: 'Gym Kid', total: 12, price: 3000000, start: iso(-100), end: iso(-5) }
-];
-function save() {
-  try { localStorage.setItem('ffg_contracts', JSON.stringify(list)); return true; }
-  catch (e) { return false; }
+function safe(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function vn(d) { return d.split('-').reverse().join('/'); }
+function iso(days) { return new Date(Date.now() + days * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }); }
+async function call(method, path, body) {
+  var res = await fetch(API + path, {
+    method: method,
+    headers: { apikey: KHOA, Authorization: 'Bearer ' + sessionStorage.getItem('ffg_token'),
+      'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (res.status === 401) location.replace('index.html');
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
 }
 function status(c) {
-  if (c.end < iso(0)) return 'Đã hết hạn';
-  if (c.end <= iso(14)) return 'Sắp hết hạn';
-  if (c.start > iso(0)) return 'Chưa bắt đầu';
+  if (c.end_date < iso(0)) return 'Đã hết hạn';
+  if (c.start_date > iso(0)) return 'Chưa bắt đầu';
+  if (c.end_date <= iso(14)) return 'Sắp hết hạn';
   return 'Còn hạn';
 }
-function show() {
-  el('list').innerHTML = list.map(function (c, i) {
-    return '<div class="card"><b>HĐ-' + String(c.code).padStart(3, '0') + ' · ' + safe(c.name) + '</b><br>' +
+async function load() {
+  var rows = await call('GET', 'contracts?select=*&order=id');
+  el('list').innerHTML = rows.map(function (c) {
+    return '<div class="card"><b>HĐ-' + String(c.id).padStart(3, '0') + ' · ' + safe(c.member_name) + '</b><br>' +
       safe(c.plan) + ', ' + c.total + ' buổi<br>Giá trị: ' + c.price.toLocaleString('vi-VN') + ' đ<br>' +
-      'Từ ' + vn(c.start) + ' đến ' + vn(c.end) + '<br>Trạng thái: <b>' + status(c) + '</b>' +
-      '<button class="del" data-i="' + i + '">Xóa</button></div>';
+      'Từ ' + vn(c.start_date) + ' đến ' + vn(c.end_date) + '<br>Trạng thái: <b>' + status(c) + '</b>' +
+      '<button class="del" data-id="' + c.id + '">Xóa</button></div>';
   }).join('') || '<p>Chưa có hợp đồng.</p>';
 }
-var members = read('ffg_members_v2') || [
-  { name: 'Khách mẫu A' }, { name: 'Khách mẫu B' }, { name: 'Khách mẫu C' }, { name: 'Bé mẫu D' }
-].concat(read('ffg_members') || []);
-el('name').innerHTML = members.map(function (m) { return '<option>' + safe(m.name) + '</option>'; }).join('');
+async function run(work, done) {
+  el('msg').textContent = 'Đang xử lý...';
+  try { await work(); await load(); el('msg').textContent = done; }
+  catch (e) { el('msg').textContent = 'Chưa lưu được (' + e.message + ').'; }
+}
 el('start').value = iso(0);
 el('add').addEventListener('submit', function (e) {
   e.preventDefault();
-  var total = Number(el('total').value);
-  var price = Number(el('price').value.replace(/[.,\s]/g, ''));
-  var start = el('start').value, end = el('end').value;
-  if (!el('name').value || !Number.isInteger(total) || total < 1 || !Number.isInteger(price) || price <= 0 || !start || !end || end < start) {
-    el('msg').textContent = 'Kiểm tra lại: số buổi, giá trị và ngày hết hạn phải sau ngày bắt đầu.';
+  var c = { member_name: el('name').value, plan: el('plan').value, total: Number(el('total').value),
+    price: Number(el('price').value.replace(/[.,\s]/g, '')), start_date: el('start').value, end_date: el('end').value };
+  if (!c.member_name || !Number.isInteger(c.total) || c.total < 1 || !Number.isInteger(c.price) || c.price <= 0 ||
+      !c.start_date || !c.end_date || c.end_date < c.start_date) {
+    el('msg').textContent = 'Kiểm tra lại: số buổi, giá trị, và ngày hết hạn phải sau ngày bắt đầu.';
     return;
   }
-  var code = list.reduce(function (max, c) { return Math.max(max, c.code); }, 0) + 1;
-  list.push({ code: code, name: el('name').value, plan: el('plan').value, total: total, price: price, start: start, end: end });
-  el('msg').textContent = save() ? 'Đã tạo hợp đồng.' : 'Máy không cho lưu.';
-  el('add').reset();
-  el('start').value = iso(0);
-  show();
+  run(async function () {
+    await call('POST', 'contracts', c);
+    el('add').reset();
+    el('start').value = iso(0);
+  }, 'Đã tạo hợp đồng.');
 });
 el('list').addEventListener('click', function (e) {
-  if (!e.target.dataset.i) return;
+  if (!e.target.dataset.id) return;
   if (e.target.textContent === 'Xóa') { e.target.textContent = 'Nhấn lần nữa để xóa'; return; }
-  list.splice(Number(e.target.dataset.i), 1);
-  save();
-  show();
+  run(function () { return call('DELETE', 'contracts?id=eq.' + e.target.dataset.id); }, 'Đã xóa.');
 });
-save();
-show();
+call('GET', 'members?select=name&order=id').then(function (rows) {
+  el('name').innerHTML = rows.map(function (m) { return '<option>' + safe(m.name) + '</option>'; }).join('');
+  return load();
+}).catch(function (e) { el('msg').textContent = 'Không tải được (' + e.message + ').'; });
 </script>
 </body>
 </html>

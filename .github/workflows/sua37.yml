@@ -1,0 +1,94 @@
+name: Sua huan luyen vien
+on:
+  push:
+    paths: ['.github/workflows/sua37.yml']
+permissions:
+  contents: write
+  pages: write
+jobs:
+  sua:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > /tmp/patch.py <<'PY'
+          def doc(f):
+              return open(f, encoding='utf-8').read()
+          def ghi(f, s):
+              open(f, 'w', encoding='utf-8').write(s)
+
+          s = doc('schedule.html')
+          a = s.find("var coaches = JSON.parse(")
+          if a >= 0:
+              cuoi = "el('coach').innerHTML = options(coaches);"
+              b = s.index(cuoi) + len(cuoi)
+              ghi('schedule.html', s[:a] + "call('GET', 'coaches?select=name&order=id').then(function (rows) { el('coach').innerHTML = options(rows); });" + s[b:])
+
+          JS = r'''
+          var API = 'https://ueqmdncdbrdhycarcytu.supabase.co/rest/v1/';
+          var KHOA = 'sb_publishable_ysFvalMfbL8bD-KyOgz10A_roCSv3vQ';
+          var coaches = [], upcoming = [];
+          function el(id) { return document.getElementById(id); }
+          function safe(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+          function count(name) { return upcoming.filter(function (s) { return s.coach === name; }).length; }
+          async function call(method, path, body) {
+            var res = await fetch(API + path, {
+              method: method,
+              headers: { apikey: KHOA, Authorization: 'Bearer ' + sessionStorage.getItem('ffg_token'),
+                'Content-Type': 'application/json', Prefer: 'return=representation' },
+              body: body ? JSON.stringify(body) : undefined
+            });
+            if (res.status === 401) location.replace('index.html');
+            if (res.status === 409) throw new Error('trung');
+            if (!res.ok) throw new Error(res.status);
+            return res.json();
+          }
+          async function load() {
+            var today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+            coaches = await call('GET', 'coaches?select=*&order=id');
+            upcoming = await call('GET', 'sessions?select=coach&day=gte.' + today);
+            el('list').innerHTML = coaches.map(function (c) {
+              return '<div class="card"><b>' + safe(c.name) + '</b><br>Phụ trách: ' + safe(c.skill) +
+                '<br>Buổi sắp tới: <b>' + count(c.name) + '</b>' +
+                '<button class="del" data-id="' + c.id + '">Xóa</button></div>';
+            }).join('') || '<p>Chưa có huấn luyện viên.</p>';
+          }
+          async function run(work, done) {
+            el('msg').textContent = 'Đang xử lý...';
+            try { await work(); await load(); el('msg').textContent = done; }
+            catch (e) { el('msg').textContent = e.message === 'trung' ? 'Tên này đã có.' : 'Chưa lưu được (' + e.message + ').'; }
+          }
+          el('add').addEventListener('submit', function (e) {
+            e.preventDefault();
+            var name = el('name').value.trim();
+            if (!name) return;
+            run(async function () {
+              await call('POST', 'coaches', { name: name, skill: el('skill').value });
+              el('add').reset();
+            }, 'Đã thêm huấn luyện viên.');
+          });
+          el('list').addEventListener('click', function (e) {
+            if (!e.target.dataset.id) return;
+            var c = coaches.find(function (x) { return String(x.id) === e.target.dataset.id; });
+            if (count(c.name) > 0) {
+              el('msg').textContent = 'Chưa xóa được: hãy xóa các buổi sắp tới của ' + c.name + ' trước.';
+              el('msg').scrollIntoView({ block: 'center' });
+              return;
+            }
+            if (e.target.textContent === 'Xóa') { e.target.textContent = 'Nhấn lần nữa để xóa'; return; }
+            run(function () { return call('DELETE', 'coaches?id=eq.' + c.id); }, 'Đã xóa.');
+          });
+          load().catch(function (e) { el('msg').textContent = 'Không tải được (' + e.message + ').'; });
+          '''
+          s = doc('coaches.html').replace('Dữ liệu chỉ lưu trên máy này.', 'Dữ liệu lưu trên máy chủ.')
+          ghi('coaches.html', s[:s.index('<script>\n')] + '<script>' + JS + '</script>\n</body>\n</html>\n')
+          PY
+          python3 /tmp/patch.py
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add coaches.html schedule.html
+          git diff --cached --quiet || git commit -m 'HLV len may chu'
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

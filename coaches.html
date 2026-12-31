@@ -20,7 +20,7 @@ button.del { background: #181818; color: #fff; border: 1px solid #666; }
 <main>
   <p><a href="admin.html">← Tổng quan</a></p>
   <h1>Huấn luyện viên</h1>
-  <p>Chỉ nhập dữ liệu giả. Dữ liệu chỉ lưu trên máy này.</p>
+  <p>Chỉ nhập dữ liệu giả. Dữ liệu lưu trên máy chủ.</p>
 
   <h2>Thêm huấn luyện viên</h2>
   <form id="add">
@@ -34,65 +34,60 @@ button.del { background: #181818; color: #fff; border: 1px solid #666; }
   <div id="list"></div>
 </main>
 <script>
+var API = 'https://ueqmdncdbrdhycarcytu.supabase.co/rest/v1/';
+var KHOA = 'sb_publishable_ysFvalMfbL8bD-KyOgz10A_roCSv3vQ';
+var coaches = [], upcoming = [];
 function el(id) { return document.getElementById(id); }
-function read(key) {
-  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+function safe(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function count(name) { return upcoming.filter(function (s) { return s.coach === name; }).length; }
+async function call(method, path, body) {
+  var res = await fetch(API + path, {
+    method: method,
+    headers: { apikey: KHOA, Authorization: 'Bearer ' + sessionStorage.getItem('ffg_token'),
+      'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (res.status === 401) location.replace('index.html');
+  if (res.status === 409) throw new Error('trung');
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
 }
-function today() {
-  var d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
-function safe(text) {
-  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-var coaches = read('ffg_coaches') || [
-  { name: 'HLV mẫu 1', skill: 'Tất cả các gói' },
-  { name: 'HLV mẫu 2', skill: 'PT 1:1 và 1:2' }
-];
-function save() {
-  try { localStorage.setItem('ffg_coaches', JSON.stringify(coaches)); return true; }
-  catch (e) { return false; }
-}
-function upcoming(name) {
-  return (read('ffg_schedule') || []).filter(function (s) {
-    return s.coach === name && s.date >= today();
-  }).length;
-}
-function show() {
-  el('list').innerHTML = coaches.map(function (c, i) {
+async function load() {
+  var today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+  coaches = await call('GET', 'coaches?select=*&order=id');
+  upcoming = await call('GET', 'sessions?select=coach&day=gte.' + today);
+  el('list').innerHTML = coaches.map(function (c) {
     return '<div class="card"><b>' + safe(c.name) + '</b><br>Phụ trách: ' + safe(c.skill) +
-      '<br>Buổi sắp tới: <b>' + upcoming(c.name) + '</b>' +
-      '<button class="del" data-i="' + i + '">Xóa</button></div>';
+      '<br>Buổi sắp tới: <b>' + count(c.name) + '</b>' +
+      '<button class="del" data-id="' + c.id + '">Xóa</button></div>';
   }).join('') || '<p>Chưa có huấn luyện viên.</p>';
+}
+async function run(work, done) {
+  el('msg').textContent = 'Đang xử lý...';
+  try { await work(); await load(); el('msg').textContent = done; }
+  catch (e) { el('msg').textContent = e.message === 'trung' ? 'Tên này đã có.' : 'Chưa lưu được (' + e.message + ').'; }
 }
 el('add').addEventListener('submit', function (e) {
   e.preventDefault();
   var name = el('name').value.trim();
-  var exists = coaches.some(function (c) { return c.name.toLowerCase() === name.toLowerCase(); });
-  if (!name || exists) {
-    el('msg').textContent = 'Hãy nhập tên chưa có trong danh sách.';
-    return;
-  }
-  coaches.push({ name: name, skill: el('skill').value });
-  el('msg').textContent = save() ? 'Đã thêm huấn luyện viên.' : 'Máy không cho lưu.';
-  el('add').reset();
-  show();
+  if (!name) return;
+  run(async function () {
+    await call('POST', 'coaches', { name: name, skill: el('skill').value });
+    el('add').reset();
+  }, 'Đã thêm huấn luyện viên.');
 });
 el('list').addEventListener('click', function (e) {
-  if (!e.target.dataset.i) return;
-  var i = Number(e.target.dataset.i);
-  if (upcoming(coaches[i].name) > 0) {
-    el('msg').textContent = 'Chưa xóa được: hãy xóa các buổi sắp tới của ' + coaches[i].name + ' trước.';
+  if (!e.target.dataset.id) return;
+  var c = coaches.find(function (x) { return String(x.id) === e.target.dataset.id; });
+  if (count(c.name) > 0) {
+    el('msg').textContent = 'Chưa xóa được: hãy xóa các buổi sắp tới của ' + c.name + ' trước.';
     el('msg').scrollIntoView({ block: 'center' });
     return;
   }
   if (e.target.textContent === 'Xóa') { e.target.textContent = 'Nhấn lần nữa để xóa'; return; }
-  coaches.splice(i, 1);
-  save();
-  show();
+  run(function () { return call('DELETE', 'coaches?id=eq.' + c.id); }, 'Đã xóa.');
 });
-save();
-show();
+load().catch(function (e) { el('msg').textContent = 'Không tải được (' + e.message + ').'; });
 </script>
 </body>
 </html>

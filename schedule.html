@@ -93,8 +93,7 @@ el('list').addEventListener('click', function (e) {
   if (e.target.textContent === 'Xóa') { e.target.textContent = 'Nhấn lần nữa để xóa'; return; }
   run(function () { return call('DELETE', 'sessions?id=eq.' + e.target.dataset.id); }, 'Đã xóa.');
 });
-var coaches = JSON.parse(localStorage.getItem('ffg_coaches') || 'null') || [{ name: 'HLV mẫu 1' }, { name: 'HLV mẫu 2' }];
-el('coach').innerHTML = options(coaches);
+call('GET', 'coaches?select=name&order=id').then(function (rows) { el('coach').innerHTML = options(rows); });
 call('GET', 'members?select=name&order=id').then(function (rows) {
   el('name').innerHTML = options(rows);
   return load();

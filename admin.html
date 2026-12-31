@@ -21,7 +21,7 @@ ul { list-style: none; padding: 0; }
 <body>
 <main>
   <h1>Tổng quan</h1>
-  <p>Dữ liệu mẫu, không phải khách thật.</p>
+  <p>Số liệu lấy từ máy chủ. Vẫn chỉ nhập dữ liệu giả.</p>
   <div class="grid">
     <div class="box">Hội viên<b id="count">4</b></div>
     <div class="box">Buổi tập hôm nay<b id="sessions">3</b></div>
@@ -42,53 +42,49 @@ ul { list-style: none; padding: 0; }
   <p><a href="index.html" id="logout">Đăng xuất</a></p>
 </main>
 <script>
-function count() {
-  var n = 4;
-  try {
-    var all = JSON.parse(localStorage.getItem('ffg_members_v2'));
-    var old = JSON.parse(localStorage.getItem('ffg_members')) || [];
-    n = all ? all.length : 4 + old.length;
-  } catch (e) {}
-  document.getElementById('count').textContent = n;
+var API = 'https://ueqmdncdbrdhycarcytu.supabase.co/rest/v1/';
+var KHOA = 'sb_publishable_ysFvalMfbL8bD-KyOgz10A_roCSv3vQ';
+function el(id) { return document.getElementById(id); }
+function money(n) { return n.toLocaleString('vi-VN') + ' đ'; }
+async function get(path) {
+  var res = await fetch(API + path, { headers: { apikey: KHOA, Authorization: 'Bearer ' + sessionStorage.getItem('ffg_token') } });
+  if (res.status === 401) location.replace('index.html');
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
 }
-function totals() {
-  var bills = null;
-  try { bills = JSON.parse(localStorage.getItem('ffg_bills')); } catch (e) {}
-  if (!bills) return;
-  var d = new Date();
-  var month = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+async function load() {
+  ['count', 'sessions', 'revenue', 'debt'].forEach(function (id) { el(id).textContent = '...'; });
+  el('today').textContent = '';
+  var day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+  var data = await Promise.all([
+    get('members?select=id'),
+    get('bills?select=price,payments(amount,paid_on)'),
+    get('sessions?select=start_time,member_name,coach&day=eq.' + day + '&order=start_time')
+  ]);
   var revenue = 0, debt = 0;
-  bills.forEach(function (b) {
+  data[1].forEach(function (b) {
     var paid = 0;
-    b.pays.forEach(function (p) {
+    b.payments.forEach(function (p) {
       paid += p.amount;
-      if (p.date.slice(0, 7) === month) revenue += p.amount;
+      if (p.paid_on.slice(0, 7) === day.slice(0, 7)) revenue += p.amount;
     });
     debt += b.price - paid;
   });
-  document.getElementById('revenue').textContent = revenue.toLocaleString('vi-VN') + ' đ';
-  document.getElementById('debt').textContent = debt.toLocaleString('vi-VN') + ' đ';
-}
-function schedule() {
-  var items = null;
-  try { items = JSON.parse(localStorage.getItem('ffg_schedule')); } catch (e) {}
-  if (!items) return;
-  var d = new Date();
-  var day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  var list = items.filter(function (s) { return s.date === day; });
-  list.sort(function (a, b) { return a.time.localeCompare(b.time); });
-  document.getElementById('sessions').textContent = list.length;
-  var ul = document.getElementById('today');
-  ul.textContent = '';
-  (list.length ? list : [null]).forEach(function (s) {
+  el('count').textContent = data[0].length;
+  el('sessions').textContent = data[2].length;
+  el('revenue').textContent = money(revenue);
+  el('debt').textContent = money(debt);
+  el('today').textContent = '';
+  (data[2].length ? data[2] : [null]).forEach(function (s) {
     var li = document.createElement('li');
-    li.textContent = s ? s.time + ', ' + s.name + ', ' + s.coach : 'Hôm nay chưa có lịch.';
-    ul.appendChild(li);
+    li.textContent = s ? s.start_time.slice(0, 5) + ', ' + s.member_name + ', ' + s.coach : 'Hôm nay chưa có lịch.';
+    el('today').appendChild(li);
   });
 }
-function refresh() { count(); totals(); schedule(); }
-refresh();
-window.addEventListener('pageshow', refresh);
+function start() {
+  load().catch(function (e) { el('today').textContent = 'Không tải được số liệu (' + e.message + ').'; });
+}
+start();
 </script>
 </body>
 </html>

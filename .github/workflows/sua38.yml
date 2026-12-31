@@ -1,0 +1,75 @@
+name: Sua tong quan
+on:
+  push:
+    paths: ['.github/workflows/sua38.yml']
+permissions:
+  contents: write
+  pages: write
+jobs:
+  sua:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > /tmp/patch.py <<'PY'
+          s = open('admin.html', encoding='utf-8').read()
+          s = s.replace('Dữ liệu mẫu, không phải khách thật.', 'Số liệu lấy từ máy chủ. Vẫn chỉ nhập dữ liệu giả.')
+          JS = r'''
+          var API = 'https://ueqmdncdbrdhycarcytu.supabase.co/rest/v1/';
+          var KHOA = 'sb_publishable_ysFvalMfbL8bD-KyOgz10A_roCSv3vQ';
+          function el(id) { return document.getElementById(id); }
+          function money(n) { return n.toLocaleString('vi-VN') + ' đ'; }
+          async function get(path) {
+            var res = await fetch(API + path, { headers: { apikey: KHOA, Authorization: 'Bearer ' + sessionStorage.getItem('ffg_token') } });
+            if (res.status === 401) location.replace('index.html');
+            if (!res.ok) throw new Error(res.status);
+            return res.json();
+          }
+          async function load() {
+            ['count', 'sessions', 'revenue', 'debt'].forEach(function (id) { el(id).textContent = '...'; });
+            el('today').textContent = '';
+            var day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+            var data = await Promise.all([
+              get('members?select=id'),
+              get('bills?select=price,payments(amount,paid_on)'),
+              get('sessions?select=start_time,member_name,coach&day=eq.' + day + '&order=start_time')
+            ]);
+            var revenue = 0, debt = 0;
+            data[1].forEach(function (b) {
+              var paid = 0;
+              b.payments.forEach(function (p) {
+                paid += p.amount;
+                if (p.paid_on.slice(0, 7) === day.slice(0, 7)) revenue += p.amount;
+              });
+              debt += b.price - paid;
+            });
+            el('count').textContent = data[0].length;
+            el('sessions').textContent = data[2].length;
+            el('revenue').textContent = money(revenue);
+            el('debt').textContent = money(debt);
+            el('today').textContent = '';
+            (data[2].length ? data[2] : [null]).forEach(function (s) {
+              var li = document.createElement('li');
+              li.textContent = s ? s.start_time.slice(0, 5) + ', ' + s.member_name + ', ' + s.coach : 'Hôm nay chưa có lịch.';
+              el('today').appendChild(li);
+            });
+          }
+          function start() {
+            load().catch(function (e) { el('today').textContent = 'Không tải được số liệu (' + e.message + ').'; });
+          }
+          start();
+          '''
+          a = s.index('<script>\n')
+          b = s.index('</script>', a) + len('</script>')
+          s = s[:a] + '<script>' + JS + '</script>' + s[b:]
+          open('admin.html', 'w', encoding='utf-8').write(s)
+          PY
+          python3 /tmp/patch.py
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add admin.html
+          git diff --cached --quiet || git commit -m 'Tong quan doc may chu'
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
